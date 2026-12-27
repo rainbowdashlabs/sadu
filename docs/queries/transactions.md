@@ -36,6 +36,88 @@ so each statement is committed right away and a failed query does not undo the o
 
 With the default configuration, start with `QueryConfiguration.getDefault().withSingleTransaction()`.
 
+## Transactions on the current thread
+
+`Transaction.begin()` binds a transaction to the current thread. Every query on this thread whose configuration uses
+the same data source joins it, so the code running the queries needs no configuration handed to it:
+
+```java
+try (Transaction transaction = Transaction.begin()) {
+    accounts.withdraw(1, 100);   // plain Query.query(...) calls inside
+    accounts.deposit(2, 100);
+    transaction.commit();
+}
+```
+
+What happens:
+
+1. The first query takes a connection from the pool and turns off auto commit. A transaction without queries takes
+   no connection.
+2. Every following query on this thread runs on that connection. It does not commit or close it, and keeps the rest
+   of its configuration, such as the exception handler.
+3. `commit()` commits and closes the connection and returns `true`. If a query failed, it rolls back instead and
+   returns `false`; with `setThrowExceptions(true)` it throws a `TransactionRolledBack` carrying the first failure.
+4. Leaving the block without `commit()`, also through an exception, rolls back.
+
+`Transaction.begin()` uses the default configuration, `Transaction.begin(config)` the data source of another one.
+`Transaction.run(...)` does the same for a block of work and returns whether it was committed; `Transaction.call(...)`
+returns the result of the work, or empty if the transaction rolled back:
+
+```java
+boolean committed = Transaction.run(() -> accounts.transfer(1, 2, 100));
+Optional<Account> account = Transaction.call(() -> accounts.create("lilly"));
+```
+
+Only queries on the thread that began the transaction join it, and the transaction must be ended on that thread too.
+Work handed to another thread, an executor or a `CompletableFuture` runs outside of it. A configuration with its own
+connection, from `withSingleTransaction()` or `withConnection(...)`, does not join either.
+
+Always end a transaction. One that is left open stays bound to its thread with its connection, and every later
+transaction on that thread joins it. In a thread pool that means unrelated work ends up in it.
+
+### Nesting
+
+Beginning a transaction while one is bound for the same data source joins the bound one. Its `commit()` leaves the
+commit to the outermost transaction; its `rollback()`, or leaving it without `commit()`, rolls back the whole
+transaction. Code that begins its own transaction therefore also works inside a larger one.
+
+### Work after the commit
+
+Some work must only run once the changes are visible to everyone, such as notifying other systems:
+
+```java
+Transaction.whenCommitted(() -> cache.invalidate(accountId));
+```
+
+It runs after the bound transaction committed, outside of it, and is dropped if the transaction rolls back. Without a
+bound transaction it runs at once. `Transaction.whenCommitted(dataSource, ...)` does the same for another data source,
+and `transaction.afterCommit(...)` registers work on a transaction you hold. Every piece of work runs even if an
+earlier one throws; the first exception is thrown from `commit()` afterwards, with the data already committed. Work
+registered on a transaction that is already committed runs at once.
+
+### One transaction per request
+
+Since the transaction belongs to the thread, a web framework can begin it before a request and end it afterwards,
+which makes every request atomic. With Javalin:
+
+```java
+config.routes.before(ctx -> ctx.attribute("transaction", Transaction.begin()));
+config.routes.after(ctx -> {
+    Transaction transaction = ctx.attribute("transaction");
+    if (transaction == null) return;
+    if (ctx.status().getCode() < 400) {
+        transaction.commit();
+    } else {
+        transaction.rollback();
+    }
+});
+```
+
+This needs the request to run on one thread from `before` to `after`, with no other request on that thread in between.
+Asynchronous handlers, such as those using `ctx.future(...)`, break that; leave them out of the request transaction.
+So do requests that run for a long time, such as imports streaming their progress, which would hold the connection
+and its locks for as long.
+
 ## Chain queries
 
 A read can store its result and start the next query. The next call can then use the stored value. In a single
