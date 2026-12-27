@@ -18,6 +18,7 @@ module de.chojo.sadu.queries {
     exports de.chojo.sadu.queries.api.results.writing.manipulation;
     exports de.chojo.sadu.queries.api.results.writing.insertion;
     exports de.chojo.sadu.queries.api.storage;
+    exports de.chojo.sadu.queries.api.transaction;
     exports de.chojo.sadu.queries.call;
     exports de.chojo.sadu.queries.call.adapter;
     exports de.chojo.sadu.queries.calls;
@@ -33,4 +34,5 @@ module de.chojo.sadu.queries {
     exports de.chojo.sadu.queries.results.writing.insertion;
     exports de.chojo.sadu.queries.results.reading;
     exports de.chojo.sadu.queries.storage;
+    exports de.chojo.sadu.queries.transaction;
 }

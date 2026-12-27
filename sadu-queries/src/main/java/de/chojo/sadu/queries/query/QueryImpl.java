@@ -16,7 +16,10 @@ import de.chojo.sadu.queries.api.configuration.QueryConfiguration;
 import de.chojo.sadu.queries.api.exception.ExceptionHolder;
 import de.chojo.sadu.queries.api.query.Query;
 import de.chojo.sadu.queries.configuration.context.SimpleQueryContext;
+import de.chojo.sadu.queries.exception.WrappedQueryExecutionException;
 import de.chojo.sadu.queries.storage.ResultStorageImpl;
+import de.chojo.sadu.queries.transaction.TransactionImpl;
+import org.jetbrains.annotations.Nullable;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -31,6 +34,7 @@ public class QueryImpl implements DataSourceProvider, ConnectionProvider, QueryP
     private final ActiveQueryConfiguration conf;
     private final ResultStorageImpl storage = new ResultStorageImpl();
     private final List<Exception> exceptions = new ArrayList<>();
+    private @Nullable TransactionImpl transaction;
 
     public QueryImpl(QueryConfiguration conf) {
         this.conf = conf.forQuery(new SimpleQueryContext(this));
@@ -53,6 +57,7 @@ public class QueryImpl implements DataSourceProvider, ConnectionProvider, QueryP
     @Override
     public void logException(Exception ex) {
         exceptions.add(ex);
+        if (transaction != null) transaction.logException(ex);
     }
 
     @Override
@@ -63,6 +68,18 @@ public class QueryImpl implements DataSourceProvider, ConnectionProvider, QueryP
                 return connectionConsumer.apply(conn.connection());
             } catch (SQLException e) {
                 handleException(e);
+            }
+        } else if (TransactionImpl.bound(conf.dataSource()).orElse(null) instanceof TransactionImpl bound) {
+            transaction = bound;
+            try {
+                return connectionConsumer.apply(bound.connection());
+            } catch (SQLException e) {
+                handleException(e);
+            } catch (WrappedQueryExecutionException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                bound.logException(e);
+                throw e;
             }
         } else {
             try (var conn = conf.dataSource().getConnection()) {
