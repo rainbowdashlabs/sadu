@@ -6,6 +6,7 @@
 
 package de.chojo.sadu.queries.call.adapter;
 
+import de.chojo.sadu.core.conversion.Calendars;
 import de.chojo.sadu.core.types.SqlType;
 import de.chojo.sadu.queries.api.call.adapter.Adapter;
 import de.chojo.sadu.queries.converter.StandardValueConverter;
@@ -29,6 +30,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.Collection;
@@ -64,23 +67,21 @@ public final class StandardAdapter {
     public static final Adapter<LocalDateTime> LOCAL_DATE_TIME =
             Adapter.create(PreparedStatement::setTimestamp, Types.TIMESTAMP, Timestamp::valueOf);
     /**
-     * Writes a zoned date time after converting it to an {@link Instant} storing it in UTC
+     * Writes a zoned date time as its instant. A timestamp without zone stores the wall clock time in UTC.
      */
-    public static final Adapter<ZonedDateTime> ZONED_DATE_TIME =
-            Adapter.create(PreparedStatement::setTimestamp, Types.TIMESTAMP, v -> Timestamp.from(v.toInstant()));
+    public static final Adapter<ZonedDateTime> ZONED_DATE_TIME = zonedDateTime(ZoneOffset.UTC);
     /**
-     * Writes an offset date time after converting it to an {@link Instant} storing it in UTC
+     * Writes an offset date time as its instant. A timestamp without zone stores the wall clock time in UTC.
      */
-    public static final Adapter<OffsetDateTime> OFFSET_DATE_TIME =
-            Adapter.create(PreparedStatement::setTimestamp, Types.TIMESTAMP, v -> Timestamp.from(v.toInstant()));
-
-    public static final Adapter<OffsetTime> OFFSET_TIME =
-            Adapter.create(PreparedStatement::setTime, Types.TIME, v -> Time.valueOf(v.toLocalTime()));
+    public static final Adapter<OffsetDateTime> OFFSET_DATE_TIME = offsetDateTime(ZoneOffset.UTC);
     /**
-     * Stores an instant as a timestamp
+     * Writes an offset time as the time of day in UTC.
      */
-    public static final Adapter<Instant> INSTANT_AS_TIMESTAMP =
-            Adapter.create(PreparedStatement::setTimestamp, Types.TIMESTAMP, Timestamp::from);
+    public static final Adapter<OffsetTime> OFFSET_TIME = offsetTime(ZoneOffset.UTC);
+    /**
+     * Stores an instant as a timestamp. A timestamp without zone stores the wall clock time in UTC.
+     */
+    public static final Adapter<Instant> INSTANT_AS_TIMESTAMP = instant(ZoneOffset.UTC);
     /**
      * Stores an instant as epoch millis
      */
@@ -129,9 +130,62 @@ public final class StandardAdapter {
     @Contract(value = "_ -> new", pure = true)
     public static @NotNull Adapter<OffsetTime> offsetTime(Calendar calendar) {
         return Adapter.create(
-                (stmt, index, value) -> stmt.setTime(index, value, calendar),
-                Types.TIME,
-                v -> Time.valueOf(v.toLocalTime()));
+                (stmt, index, value) -> stmt.setTime(index, value, calendar), Types.TIME, Calendars::toTime);
+    }
+
+    /**
+     * Writes an offset time as the time of day in a zone, with the offset the zone had on 1970-01-01; a fixed
+     * {@link ZoneOffset} gives the expected time of day.
+     *
+     * @param zone the zone
+     * @return the adapter
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull Adapter<OffsetTime> offsetTime(ZoneId zone) {
+        return Adapter.create(
+                (stmt, index, value) -> stmt.setTime(index, value, Calendars.of(zone)), Types.TIME, Calendars::toTime);
+    }
+
+    /**
+     * Writes an instant as a timestamp. A timestamp without zone stores the wall clock time in the zone.
+     *
+     * @param zone the zone
+     * @return the adapter
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull Adapter<Instant> instant(ZoneId zone) {
+        return Adapter.create(
+                (stmt, index, value) -> stmt.setTimestamp(index, value, Calendars.of(zone)),
+                Types.TIMESTAMP,
+                Timestamp::from);
+    }
+
+    /**
+     * Writes an offset date time as its instant. A timestamp without zone stores the wall clock time in the zone.
+     *
+     * @param zone the zone
+     * @return the adapter
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull Adapter<OffsetDateTime> offsetDateTime(ZoneId zone) {
+        return Adapter.create(
+                (stmt, index, value) -> stmt.setTimestamp(index, value, Calendars.of(zone)),
+                Types.TIMESTAMP,
+                v -> Timestamp.from(v.toInstant()));
+    }
+
+    /**
+     * Writes a zoned date time as its instant. A timestamp without zone stores the wall clock time in the zone.
+     *
+     * @param zone the zone
+     * @return the adapter
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull Adapter<ZonedDateTime> zonedDateTime(ZoneId zone) {
+        return Adapter.create(
+                (stmt, index, value) -> stmt.setTimestamp(index, value, Calendars.of(zone)),
+                Types.TIMESTAMP,
+                v -> Timestamp.from(v.toInstant()));
     }
 
     @Contract(value = "_ -> new", pure = true)

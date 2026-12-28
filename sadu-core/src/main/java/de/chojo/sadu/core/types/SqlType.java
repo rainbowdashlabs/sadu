@@ -46,6 +46,20 @@ public interface SqlType {
      */
     String[] alias();
 
+    /**
+     * Whether a column type name, as the driver reports it, is this type or one of its aliases. Case is ignored.
+     *
+     * @param typeName the type name
+     * @return true if the name matches
+     */
+    default boolean match(String typeName) {
+        if (typeName.equalsIgnoreCase(name())) return true;
+        for (String alias : alias()) {
+            if (typeName.equalsIgnoreCase(alias)) return true;
+        }
+        return false;
+    }
+
     default String descr() {
         if (alias().length == 0) {
             return name();

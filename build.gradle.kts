@@ -4,7 +4,7 @@ plugins {
     id("sadu.publishing-conventions")
 }
 
-description = "SADU with every module except sadu-testing. Its Javadoc covers all modules."
+description = "SADU with every module except sadu-testing and sadu-jackson. Its Javadoc covers all modules."
 
 dependencies {
     api(project(":sadu-core"))
@@ -20,6 +20,7 @@ dependencies {
     javadoc(project(":sadu-core"))
     javadoc(project(":sadu-datasource"))
     javadoc(project(":sadu-mapper"))
+    javadoc(project(":sadu-jackson"))
     javadoc(project(":sadu-queries"))
     javadoc(project(":sadu-updater"))
     javadoc(project(":sadu-postgresql"))

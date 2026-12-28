@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.OffsetTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 import static de.chojo.sadu.PostgresDatabase.createContainer;
@@ -43,7 +44,9 @@ public class OffsetTimeTest {
                 .map(row -> row.get(1, OFFSET_TIME))
                 .first()
                 .get();
-        Assertions.assertEquals(now.truncatedTo(ChronoUnit.SECONDS), res.truncatedTo(ChronoUnit.SECONDS));
+        Assertions.assertEquals(
+                now.withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS),
+                res.truncatedTo(ChronoUnit.SECONDS));
     }
 
     @BeforeEach

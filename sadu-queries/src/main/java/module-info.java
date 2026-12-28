@@ -25,6 +25,7 @@ module de.chojo.sadu.queries {
     exports de.chojo.sadu.queries.configuration;
     exports de.chojo.sadu.queries.configuration.context;
     exports de.chojo.sadu.queries.converter;
+    exports de.chojo.sadu.queries.converter.standard;
     exports de.chojo.sadu.queries.exception;
     exports de.chojo.sadu.queries.parameter;
     exports de.chojo.sadu.queries.query;

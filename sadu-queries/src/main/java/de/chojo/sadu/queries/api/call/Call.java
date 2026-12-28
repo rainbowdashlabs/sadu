@@ -8,6 +8,7 @@ package de.chojo.sadu.queries.api.call;
 
 import de.chojo.sadu.core.types.SqlType;
 import de.chojo.sadu.queries.api.call.adapter.Adapter;
+import de.chojo.sadu.queries.api.parameter.ParameterSource;
 import de.chojo.sadu.queries.call.CallImpl;
 import de.chojo.sadu.queries.calls.BatchCall;
 import de.chojo.sadu.queries.calls.SingletonCall;
@@ -154,6 +155,15 @@ public sealed interface Call permits CallImpl {
     Call bind(String token, Collection<?> value, SqlType type);
 
     Call bind(Object[] value, SqlType type);
+
+    /**
+     * Adds a source for the named parameters that no explicit bind of this call covers. Explicit binds win regardless
+     * of their order, and of several sources the first that supplies a name wins.
+     *
+     * @param source the source
+     * @return the call
+     */
+    Call bind(ParameterSource source);
 
     Call bind(String token, Object[] value, SqlType type);
 

@@ -6,6 +6,7 @@
 
 package de.chojo.sadu.mapper.reader;
 
+import de.chojo.sadu.core.conversion.Calendars;
 import de.chojo.sadu.core.conversion.UUIDConverter;
 import de.chojo.sadu.mapper.wrapper.Row;
 import org.jetbrains.annotations.Contract;
@@ -22,6 +23,7 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.UUID;
@@ -34,16 +36,26 @@ public final class StandardReader {
             ValueReader.create(Instant::ofEpochMilli, StandardReader::nullableLong, StandardReader::nullableLong);
     public static final ValueReader<Instant, Long> INSTANT_FROM_SECONDS =
             ValueReader.create(Instant::ofEpochSecond, StandardReader::nullableLong, StandardReader::nullableLong);
-    public static final ValueReader<Instant, Timestamp> INSTANT_FROM_TIMESTAMP =
-            ValueReader.create(Timestamp::toInstant, Row::getTimestamp, Row::getTimestamp);
+    /**
+     * Reads a timestamp as an instant. A timestamp without zone is taken as a wall clock time in UTC.
+     */
+    public static final ValueReader<Instant, Timestamp> INSTANT_FROM_TIMESTAMP = instant(ZoneOffset.UTC);
+
     public static final ValueReader<LocalDateTime, Timestamp> LOCAL_DATE_TIME =
             ValueReader.create(Timestamp::toLocalDateTime, Row::getTimestamp, Row::getTimestamp);
-    public static final ValueReader<OffsetDateTime, Timestamp> OFFSET_DATE_TIME = ValueReader.create(
-            t -> OffsetDateTime.ofInstant(t.toInstant(), ZoneId.systemDefault()), Row::getTimestamp, Row::getTimestamp);
-    public static final ValueReader<ZonedDateTime, Timestamp> ZONED_DATE_TIME =
-            ValueReader.create(t -> t.toInstant().atZone(ZoneId.systemDefault()), Row::getTimestamp, Row::getTimestamp);
-    public static final ValueReader<OffsetTime, Time> OFFSET_TIME =
-            ValueReader.create(t -> t.toLocalTime().atOffset(OffsetTime.now().getOffset()), Row::getTime, Row::getTime);
+    /**
+     * Reads a timestamp as an offset date time in UTC. A timestamp without zone is taken as a wall clock time in UTC.
+     */
+    public static final ValueReader<OffsetDateTime, Timestamp> OFFSET_DATE_TIME = offsetDateTime(ZoneOffset.UTC);
+    /**
+     * Reads a timestamp as a zoned date time in UTC. A timestamp without zone is taken as a wall clock time in UTC.
+     */
+    public static final ValueReader<ZonedDateTime, Timestamp> ZONED_DATE_TIME = zonedDateTime(ZoneOffset.UTC);
+    /**
+     * Reads a time as an offset time in UTC. A time without zone is taken as a time of day in UTC.
+     */
+    public static final ValueReader<OffsetTime, Time> OFFSET_TIME = offsetTime(ZoneOffset.UTC);
+
     public static final ValueReader<LocalDate, Date> LOCAL_DATE =
             ValueReader.create(Date::toLocalDate, Row::getDate, Row::getDate);
     public static final ValueReader<LocalTime, Time> LOCAL_TIME =
@@ -71,10 +83,70 @@ public final class StandardReader {
 
     @Contract(value = "_ -> new", pure = true)
     public static @NotNull ValueReader<OffsetTime, Time> offsetTime(Calendar calendar) {
+        ZoneId zone = Calendars.zone(calendar);
         return ValueReader.create(
-                t -> t.toLocalTime().atOffset(OffsetTime.now().getOffset()),
+                t -> Calendars.toOffsetTime(t, zone),
                 (row, name) -> row.getTime(name, calendar),
                 (row, integer) -> row.getTime(integer, calendar));
+    }
+
+    /**
+     * Reads a time as an offset time in a zone. A time without zone is taken as a time of day in that zone, with the
+     * offset the zone had on 1970-01-01; a fixed {@link ZoneOffset} gives the expected time of day.
+     *
+     * @param zone the zone
+     * @return the reader
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull ValueReader<OffsetTime, Time> offsetTime(ZoneId zone) {
+        return ValueReader.create(
+                t -> Calendars.toOffsetTime(t, zone),
+                (row, name) -> row.getTime(name, Calendars.of(zone)),
+                (row, integer) -> row.getTime(integer, Calendars.of(zone)));
+    }
+
+    /**
+     * Reads a timestamp as an instant. A timestamp without zone is taken as a wall clock time in the zone.
+     *
+     * @param zone the zone
+     * @return the reader
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull ValueReader<Instant, Timestamp> instant(ZoneId zone) {
+        return ValueReader.create(
+                Timestamp::toInstant,
+                (row, name) -> row.getTimestamp(name, Calendars.of(zone)),
+                (row, integer) -> row.getTimestamp(integer, Calendars.of(zone)));
+    }
+
+    /**
+     * Reads a timestamp as an offset date time in a zone. A timestamp without zone is taken as a wall clock time in
+     * that zone.
+     *
+     * @param zone the zone
+     * @return the reader
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull ValueReader<OffsetDateTime, Timestamp> offsetDateTime(ZoneId zone) {
+        return ValueReader.create(
+                t -> OffsetDateTime.ofInstant(t.toInstant(), zone),
+                (row, name) -> row.getTimestamp(name, Calendars.of(zone)),
+                (row, integer) -> row.getTimestamp(integer, Calendars.of(zone)));
+    }
+
+    /**
+     * Reads a timestamp as a zoned date time in a zone. A timestamp without zone is taken as a wall clock time in
+     * that zone.
+     *
+     * @param zone the zone
+     * @return the reader
+     */
+    @Contract(value = "_ -> new", pure = true)
+    public static @NotNull ValueReader<ZonedDateTime, Timestamp> zonedDateTime(ZoneId zone) {
+        return ValueReader.create(
+                t -> t.toInstant().atZone(zone),
+                (row, name) -> row.getTimestamp(name, Calendars.of(zone)),
+                (row, integer) -> row.getTimestamp(integer, Calendars.of(zone)));
     }
 
     @Contract(value = "_ -> new", pure = true)
@@ -87,16 +159,18 @@ public final class StandardReader {
 
     @Contract(value = "_ -> new", pure = true)
     public static @NotNull ValueReader<OffsetDateTime, Timestamp> offsetDateTime(Calendar calendar) {
+        ZoneId zone = Calendars.zone(calendar);
         return ValueReader.create(
-                t -> OffsetDateTime.ofInstant(t.toInstant(), ZoneId.systemDefault()),
+                t -> OffsetDateTime.ofInstant(t.toInstant(), zone),
                 (row, name) -> row.getTimestamp(name, calendar),
                 (row, integer) -> row.getTimestamp(integer, calendar));
     }
 
     @Contract(value = "_ -> new", pure = true)
     public static @NotNull ValueReader<ZonedDateTime, Timestamp> zonedDateTime(Calendar calendar) {
+        ZoneId zone = Calendars.zone(calendar);
         return ValueReader.create(
-                t -> t.toInstant().atZone(ZoneId.systemDefault()),
+                t -> t.toInstant().atZone(zone),
                 (row, name) -> row.getTimestamp(name, calendar),
                 (row, integer) -> row.getTimestamp(integer, calendar));
     }

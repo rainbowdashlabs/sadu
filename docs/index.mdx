@@ -39,10 +39,11 @@ SADU is split into modules, so you only add what you need.
 | `sadu-datasource` | Builds a HikariCP data source. See [Data source](./datasource.md). |
 | `sadu-queries` | The query builder. See [Queries](./queries/index.md). |
 | `sadu-mapper` | Maps rows to objects. The database modules and `sadu-queries` bring it. See [Row mapping](./mapping/index.md). |
+| `sadu-jackson` | Maps rows onto records and beans with Jackson 3, and binds objects as parameters. See [Mapping with Jackson](./mapping/jackson.md). |
 | `sadu-updater` | Deploys and patches your schema. The database modules bring it. See [Updater](./updater/index.md). |
 | `sadu-testing` | JUnit checks for your updater files. See [Test your patch files](./updater/testing.mdx). |
 | `sadu-core` | Shared code. Every other module brings it. |
-| `sadu` | Everything above except `sadu-testing`, in one artifact. |
+| `sadu` | Everything above except `sadu-testing` and `sadu-jackson`, in one artifact. |
 
 A database module only holds the parts that are special for that database. It does not include the query builder or
 the data source builder. Add those modules as well.
@@ -63,9 +64,9 @@ repositories {
 }
 
 dependencies {
-    implementation("de.chojo.sadu:sadu-postgresql:2.4.2")
-    implementation("de.chojo.sadu:sadu-datasource:2.4.2")
-    implementation("de.chojo.sadu:sadu-queries:2.4.2")
+    implementation("de.chojo.sadu:sadu-postgresql:2.5.0")
+    implementation("de.chojo.sadu:sadu-datasource:2.5.0")
+    implementation("de.chojo.sadu:sadu-queries:2.5.0")
     implementation("org.postgresql:postgresql:42.7.14")
 }
 ```
@@ -79,9 +80,9 @@ repositories {
 }
 
 dependencies {
-    implementation 'de.chojo.sadu:sadu-postgresql:2.4.2'
-    implementation 'de.chojo.sadu:sadu-datasource:2.4.2'
-    implementation 'de.chojo.sadu:sadu-queries:2.4.2'
+    implementation 'de.chojo.sadu:sadu-postgresql:2.5.0'
+    implementation 'de.chojo.sadu:sadu-datasource:2.5.0'
+    implementation 'de.chojo.sadu:sadu-queries:2.5.0'
     implementation 'org.postgresql:postgresql:42.7.14'
 }
 ```
@@ -94,17 +95,17 @@ dependencies {
     <dependency>
         <groupId>de.chojo.sadu</groupId>
         <artifactId>sadu-postgresql</artifactId>
-        <version>2.4.2</version>
+        <version>2.5.0</version>
     </dependency>
     <dependency>
         <groupId>de.chojo.sadu</groupId>
         <artifactId>sadu-datasource</artifactId>
-        <version>2.4.2</version>
+        <version>2.5.0</version>
     </dependency>
     <dependency>
         <groupId>de.chojo.sadu</groupId>
         <artifactId>sadu-queries</artifactId>
-        <version>2.4.2</version>
+        <version>2.5.0</version>
     </dependency>
     <dependency>
         <groupId>org.postgresql</groupId>

@@ -65,7 +65,8 @@ Mode mode = row.get("mode", StandardReader.forEnum(Mode.class));
 | `UUID_FROM_STRING`, `UUID_FROM_BYTES` | a `UUID` from text or 16 bytes |
 | `INSTANT_FROM_TIMESTAMP`, `INSTANT_FROM_MILLIS`, `INSTANT_FROM_SECONDS` | an `Instant` |
 | `LOCAL_DATE`, `LOCAL_TIME`, `LOCAL_DATE_TIME` | the local time types |
-| `OFFSET_DATE_TIME`, `ZONED_DATE_TIME`, `OFFSET_TIME` | the zoned time types in the system time zone |
+| `OFFSET_DATE_TIME`, `ZONED_DATE_TIME`, `OFFSET_TIME` | the zoned time types in UTC |
+| `instant(ZoneId)`, `offsetDateTime(ZoneId)`, `zonedDateTime(ZoneId)`, `offsetTime(ZoneId)` | the same in another zone |
 | `forEnum(Class)` | an enum constant from its name |
 | `localDate(Calendar)` and the other methods with a `Calendar` | the time types with a calendar |
 
@@ -88,6 +89,50 @@ Optional<UUID> stored = Query.query("SELECT id FROM users WHERE name = ?")
         .map(row -> row.get("id", StandardValueConverter.UUID_BYTES))
         .first();
 ```
+
+The UUID, `Instant` and zoned converters also exist as classes in `de.chojo.sadu.queries.converter.standard`, such as
+`UuidAsBytes` or `InstantAsSeconds`, so a property can set its converter with `@SaduConverter`. See
+[Mapping with Jackson](../mapping/jackson.md#converters-per-property).
+
+### Time zones
+
+The readers, adapters and converters for `Instant` and the zoned types never use the time zone of the JVM. A column
+with zone, such as PostgreSQL's `timestamptz`, keeps the instant. A column without zone, such as `timestamp` or
+`DATETIME`, holds the wall clock time in UTC, or in the zone you pass to the methods with a `ZoneId`. Write and read
+a column with the same zone. For `offsetTime(ZoneId)` use a fixed `ZoneOffset`: a region such as `Europe/Berlin` gives
+the offset it had on 1970-01-01.
+
+MariaDB and MySQL convert a `TIMESTAMP` column from the session zone to UTC when they store it. Let the session run in
+UTC, so the stored instant is the right one:
+
+```java
+HikariDataSource dataSource = DataSourceCreator.create(MariaDb.get())
+        .configure(config -> config
+                .host("localhost")
+                .database("app")
+                .addParameter("connectionTimeZone", "UTC")
+                .addParameter("forceConnectionTimeZoneToSession", true))
+        .create()
+        .build();
+```
+
+MySQL takes the same two parameters. Setting `time_zone='+00:00'` for the session works as well. For a `TIMESTAMP`
+column, the zone you pass to the methods with a `ZoneId` must then also be UTC, the session zone. `DATETIME` has no
+such conversion.
+
+The local types (`LOCAL_DATE`, `LOCAL_TIME`, `LOCAL_DATE_TIME`) go through `java.sql.Date`, `Time` and `Timestamp`,
+which are built in the zone of the JVM. MySQL's driver shifts such a value into the session zone, so with
+MySQL a JVM outside the session zone stores a different wall clock time. `Call.of().bind(value)` with the `java.time`
+value and no adapter uses the same path; the [Jackson parameters](../mapping/jackson.md#parameters-from-an-object)
+pass local values to the driver as they are.
+
+PostgreSQL keeps microseconds, and MariaDB and MySQL do with `TIMESTAMP(6)` or `DATETIME(6)`; without a precision
+they keep whole seconds. `Instant.now()` has nanoseconds and does not come back equal. Truncate it with
+`truncatedTo(ChronoUnit.MICROS)`, or to seconds, before you store it when you compare it later.
+
+Before 2.5.0, `OFFSET_DATE_TIME`, `ZONED_DATE_TIME`, `OFFSET_TIME`, `INSTANT_AS_TIMESTAMP` and the matching readers
+used the zone of the JVM. Data that a JVM outside UTC wrote into a column without zone holds that zone's wall clock
+time; read it with the methods that take a `ZoneId` of that zone.
 
 ## Write rows
 

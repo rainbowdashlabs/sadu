@@ -15,6 +15,7 @@ import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -22,6 +23,7 @@ import org.testcontainers.containers.GenericContainer;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -153,6 +155,21 @@ class PostgresqlMapperTest {
     @AfterAll
     static void afterAll() throws IOException {
         pg.close();
+    }
+
+    @Test
+    void columnMappingsReadTheColumnAtTheirIndex() {
+        RowMapperRegistry registry = new RowMapperRegistry().register(PostgresqlMapper.getDefaultMapper());
+        var uuidColumn = registry.columnMapping(UUID.class).orElseThrow();
+        var longColumn = registry.columnMapping(Long.class).orElseThrow();
+
+        var values = Query.query("SELECT big, id FROM serials")
+                .single()
+                .map(row -> List.of(longColumn.map(row, 1), uuidColumn.map(row, 2)))
+                .first()
+                .orElseThrow();
+
+        Assertions.assertEquals(List.of(1L, uuid), values);
     }
 
     @ParameterizedTest

@@ -25,8 +25,8 @@ repositories {
 }
 
 dependencies {
-    implementation("de.chojo.sadu:sadu-postgresql:2.4.2")
-    implementation("de.chojo.sadu:sadu-queries:2.4.2")
+    implementation("de.chojo.sadu:sadu-postgresql:2.5.0")
+    implementation("de.chojo.sadu:sadu-queries:2.5.0")
 }
 ```
 
@@ -36,11 +36,11 @@ Maven:
 <dependency>
     <groupId>de.chojo.sadu</groupId>
     <artifactId>sadu-postgresql</artifactId>
-    <version>2.4.2</version>
+    <version>2.5.0</version>
 </dependency>
 ```
 
-`de.chojo.sadu:sadu` brings every module except `sadu-testing`. Snapshots are on EldoNexus:
+`de.chojo.sadu:sadu` brings every module except `sadu-testing` and `sadu-jackson`. Snapshots are on EldoNexus:
 `https://eldonexus.de/repository/maven-snapshots/`.
 
 ## Contributing and releases

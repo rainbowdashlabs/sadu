@@ -12,6 +12,8 @@ import de.chojo.sadu.queries.api.call.Call;
 import de.chojo.sadu.queries.api.call.adapter.Adapter;
 import de.chojo.sadu.queries.api.call.calls.Calls;
 import de.chojo.sadu.queries.api.parameter.BaseParameter;
+import de.chojo.sadu.queries.api.parameter.ParameterSource;
+import de.chojo.sadu.queries.api.parameter.ParameterValue;
 import de.chojo.sadu.queries.call.adapter.StandardAdapter;
 import de.chojo.sadu.queries.calls.BatchCall;
 import de.chojo.sadu.queries.calls.SingletonCall;
@@ -40,12 +42,15 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * A call is a subelement of a {@link Calls}. It represents a single query call of any kind.
  */
 public final class CallImpl implements Call {
     private final List<BaseParameter> parameter = new ArrayList<>();
+    private final List<ParameterSource> sources = new ArrayList<>();
     private int index = 1;
 
     public CallImpl() {}
@@ -350,6 +355,12 @@ public final class CallImpl implements Call {
         return addToken(nullSave(value, (stmt, index) -> adapter.apply(stmt, index, value), adapter.type()));
     }
 
+    @Override
+    public Call bind(ParameterSource source) {
+        sources.add(source);
+        return this;
+    }
+
     public void apply(TokenizedQuery query, PreparedStatement stmt) throws SQLException {
         int indexCount = 0;
         var tokens = query.getNamedTokens();
@@ -359,7 +370,29 @@ public final class CallImpl implements Call {
             if (param instanceof TokenParameter token) tokens.remove(token.token());
         }
         Check.assertIndexFilled(indexCount, query);
+        applySources(query, stmt, tokens);
         Check.missingToken(tokens, query);
+    }
+
+    private void applySources(TokenizedQuery query, PreparedStatement stmt, Set<String> tokens) throws SQLException {
+        if (sources.isEmpty()) return;
+        for (var iterator = tokens.iterator(); iterator.hasNext(); ) {
+            String token = iterator.next();
+            var value = supplied(token.substring(1));
+            if (value.isEmpty()) continue;
+            for (int index : query.getNamedTokenIndex(token)) {
+                value.get().apply(stmt, index);
+            }
+            iterator.remove();
+        }
+    }
+
+    private Optional<ParameterValue> supplied(String name) {
+        for (ParameterSource source : sources) {
+            var value = source.value(name);
+            if (value.isPresent()) return value;
+        }
+        return Optional.empty();
     }
 
     /**
