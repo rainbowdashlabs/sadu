@@ -65,10 +65,7 @@ public final class Results {
         for (var i = 1; i <= meta.getColumnCount(); i++) {
             var typeName = meta.getColumnTypeName(i);
             for (var type : types) {
-                if (typeName.equalsIgnoreCase(type.name())) return Optional.of(i);
-                for (var alias : type.alias()) {
-                    if (typeName.equalsIgnoreCase(alias)) return Optional.of(i);
-                }
+                if (type.match(typeName)) return Optional.of(i);
             }
         }
         return Optional.empty();

@@ -9,6 +9,7 @@ package de.chojo.sadu.mapper;
 import de.chojo.sadu.mapper.annotation.MappingProvider;
 import de.chojo.sadu.mapper.exceptions.InvalidMappingException;
 import de.chojo.sadu.mapper.exceptions.MappingException;
+import de.chojo.sadu.mapper.rowmapper.ColumnMapping;
 import de.chojo.sadu.mapper.rowmapper.RowMapper;
 import de.chojo.sadu.mapper.rowmapper.RowMapping;
 import de.chojo.sadu.mapper.wrapper.Row;
@@ -17,8 +18,12 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.sql.ResultSetMetaData;
 import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -101,6 +106,85 @@ class RowMapperRegistryTest {
                 .isWildcard());
     }
 
+    @Test
+    void usesTheFallbackForAClassWithoutMapper() throws Exception {
+        RowMapper<Plain> created =
+                RowMapper.forClass(Plain.class).mapper(row -> new Plain()).build();
+        List<Class<?>> asked = new ArrayList<>();
+        var registry = new RowMapperRegistry().fallback(new MapperFallback() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> Optional<RowMapper<T>> mapper(
+                    Class<T> clazz, ResultSetMetaData meta, MapperConfig config, RowMapperRegistry registry) {
+                asked.add(clazz);
+                return clazz == Plain.class ? Optional.of((RowMapper<T>) created) : Optional.empty();
+            }
+        });
+
+        assertSame(created, registry.findOrWildcard(Plain.class, meta("value"), MapperConfig.DEFAULT));
+        assertEquals(List.of(Plain.class), asked);
+    }
+
+    @Test
+    void doesNotAskTheFallbackWhenAMapperIsRegistered() throws Exception {
+        var registry = new RowMapperRegistry().register(byName).fallback(refusingFallback());
+
+        assertSame(byName, registry.findOrWildcard(String.class, meta("name"), MapperConfig.DEFAULT));
+        assertThrows(
+                MappingException.class,
+                () -> registry.findOrWildcard(String.class, meta("other"), MapperConfig.DEFAULT));
+    }
+
+    @Test
+    void prefersAMappingProviderOverTheFallback() throws Exception {
+        var registry = new RowMapperRegistry().fallback(refusingFallback());
+
+        var mapper = registry.findOrWildcard(MethodMapped.class, meta("value"), MapperConfig.DEFAULT);
+
+        assertInstanceOf(MethodMapped.class, mapper.map(null));
+    }
+
+    @Test
+    void throwsWhenTheFallbackCannotMapTheClass() {
+        var registry = new RowMapperRegistry().fallback(new MapperFallback() {
+            @Override
+            public <T> Optional<RowMapper<T>> mapper(
+                    Class<T> clazz, ResultSetMetaData meta, MapperConfig config, RowMapperRegistry registry) {
+                return Optional.empty();
+            }
+        });
+
+        assertThrows(
+                MappingException.class,
+                () -> registry.findOrWildcard(Plain.class, meta("value"), MapperConfig.DEFAULT));
+    }
+
+    @Test
+    void columnMappingComesFromTheWildcard() {
+        ColumnMapping<String> column = (row, index) -> "column";
+        var withColumn = RowMapper.forClass(String.class)
+                .mapper(row -> "wildcard")
+                .columnMapping(column)
+                .build();
+        var registry = new RowMapperRegistry().register(byName, withColumn);
+
+        assertSame(column, registry.columnMapping(String.class).orElseThrow());
+        assertTrue(new RowMapperRegistry()
+                .register(byName)
+                .columnMapping(String.class)
+                .isEmpty());
+    }
+
+    private static MapperFallback refusingFallback() {
+        return new MapperFallback() {
+            @Override
+            public <T> Optional<RowMapper<T>> mapper(
+                    Class<T> clazz, ResultSetMetaData meta, MapperConfig config, RowMapperRegistry registry) {
+                throw new AssertionError("The fallback was asked for " + clazz.getName());
+            }
+        };
+    }
+
     private static ResultSetMetaData meta(String... columns) {
         return (ResultSetMetaData) Proxy.newProxyInstance(
                 RowMapperRegistryTest.class.getClassLoader(),
@@ -113,6 +197,8 @@ class RowMapperRegistryTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
+
+    public static class Plain {}
 
     public static class FailingConstructor {
         @MappingProvider("value")

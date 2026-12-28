@@ -8,12 +8,14 @@ package de.chojo.sadu.mapper.rowmapper;
 
 import de.chojo.sadu.mapper.MapperConfig;
 import de.chojo.sadu.mapper.wrapper.Row;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 import static de.chojo.sadu.mapper.util.Results.columnNames;
@@ -29,11 +31,13 @@ public class RowMapper<T> implements RowMapping<T> {
     private final Class<T> clazz;
     private final RowMapping<T> mapper;
     private final Set<String> columns;
+    private final @Nullable ColumnMapping<T> columnMapping;
 
-    RowMapper(Class<T> clazz, RowMapping<T> mapper, Set<String> columns) {
+    RowMapper(Class<T> clazz, RowMapping<T> mapper, Set<String> columns, @Nullable ColumnMapping<T> columnMapping) {
         this.clazz = clazz;
         this.mapper = mapper;
         this.columns = columns;
+        this.columnMapping = columnMapping;
     }
 
     public static <T> PartialRowMapper<T> forClass(Class<T> clazz) {
@@ -51,6 +55,16 @@ public class RowMapper<T> implements RowMapping<T> {
     @Override
     public T map(Row row) throws SQLException {
         return mapper.map(row);
+    }
+
+    /**
+     * The mapping of a single column to the class, if the mapper has one. Only wildcards of single values, such as the
+     * default mappers, have one.
+     *
+     * @return the column mapping
+     */
+    public Optional<ColumnMapping<T>> columnMapping() {
+        return Optional.ofNullable(columnMapping);
     }
 
     public boolean isWildcard() {

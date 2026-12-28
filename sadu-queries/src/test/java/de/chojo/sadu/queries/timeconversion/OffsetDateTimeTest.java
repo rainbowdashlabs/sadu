@@ -44,7 +44,7 @@ public class OffsetDateTimeTest {
                 .map(row -> row.get(1, OFFSET_DATE_TIME))
                 .first()
                 .get();
-        Assertions.assertEquals(now.truncatedTo(ChronoUnit.SECONDS), res.truncatedTo(ChronoUnit.SECONDS));
+        Assertions.assertTrue(now.truncatedTo(ChronoUnit.SECONDS).isEqual(res.truncatedTo(ChronoUnit.SECONDS)));
     }
 
     @Test
@@ -59,7 +59,7 @@ public class OffsetDateTimeTest {
                 .map(row -> row.get(1, OFFSET_DATE_TIME))
                 .first()
                 .get();
-        Assertions.assertEquals(now.truncatedTo(ChronoUnit.SECONDS), res.truncatedTo(ChronoUnit.SECONDS));
+        Assertions.assertTrue(now.truncatedTo(ChronoUnit.SECONDS).isEqual(res.truncatedTo(ChronoUnit.SECONDS)));
     }
 
     @BeforeEach

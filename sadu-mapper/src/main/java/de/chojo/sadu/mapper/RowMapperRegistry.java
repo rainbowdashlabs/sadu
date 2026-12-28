@@ -10,9 +10,11 @@ import de.chojo.sadu.mapper.annotation.MappingProvider;
 import de.chojo.sadu.mapper.exceptions.InvalidMappingException;
 import de.chojo.sadu.mapper.exceptions.MappingAlreadyRegisteredException;
 import de.chojo.sadu.mapper.exceptions.MappingException;
+import de.chojo.sadu.mapper.rowmapper.ColumnMapping;
 import de.chojo.sadu.mapper.rowmapper.RowMapper;
 import de.chojo.sadu.mapper.rowmapper.RowMapping;
 import de.chojo.sadu.mapper.wrapper.Row;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.lang.reflect.Constructor;
@@ -28,6 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -39,6 +42,8 @@ import static org.slf4j.LoggerFactory.getLogger;
 public class RowMapperRegistry {
     private final Map<Class<?>, List<RowMapper<?>>> mapper = new ConcurrentHashMap<>();
     private static final Logger log = getLogger(RowMapperRegistry.class);
+    private final Set<Class<?>> withoutProvider = ConcurrentHashMap.newKeySet();
+    private volatile @Nullable MapperFallback fallback;
 
     public RowMapperRegistry() {}
 
@@ -189,12 +194,46 @@ public class RowMapperRegistry {
             return mapper.get();
         }
 
-        // Autodetect mapper if available
-        if (mapper(clazz).isEmpty() && registerInternal(clazz)) {
+        if (mapper(clazz).isEmpty() && !withoutProvider.contains(clazz) && registerInternal(clazz)) {
             return findOrWildcard(clazz, meta, config);
         }
 
+        MapperFallback current = fallback;
+        if (current != null && mapper(clazz).isEmpty()) {
+            Optional<RowMapper<T>> created = current.mapper(clazz, meta, config, this);
+            if (created.isPresent()) return created.get();
+        }
+
         throw MappingException.create(clazz, meta);
+    }
+
+    /**
+     * Sets the fallback asked for a mapper when a class has neither a registered mapper nor a
+     * {@link de.chojo.sadu.mapper.annotation.MappingProvider}.
+     *
+     * @param fallback the fallback
+     * @return this registry
+     */
+    public RowMapperRegistry fallback(MapperFallback fallback) {
+        this.fallback = fallback;
+        return this;
+    }
+
+    /**
+     * The mapping of a single column to a class, taken from the registered wildcard of the class. The default mappers
+     * of the database modules provide one for every simple type.
+     *
+     * @param clazz the class
+     * @param <T>   the type of the value
+     * @return the column mapping, or empty if no wildcard of the class has one
+     */
+    @SuppressWarnings("unchecked")
+    public <T> Optional<ColumnMapping<T>> columnMapping(Class<T> clazz) {
+        return mapper(clazz).stream()
+                .filter(RowMapper::isWildcard)
+                .map(mapper -> ((RowMapper<T>) mapper).columnMapping())
+                .flatMap(Optional::stream)
+                .findFirst();
     }
 
     /**
@@ -212,6 +251,7 @@ public class RowMapperRegistry {
     private <V> boolean registerInternal(Class<V> clazz) {
         boolean method = discoverMethodMapping(clazz);
         boolean constructor = discoverConstructorMapping(clazz);
+        if (!method && !constructor) withoutProvider.add(clazz);
         return method || constructor;
     }
 

@@ -83,6 +83,13 @@ public final class DefaultMapper {
                     });
                     return row.get(index, UUID_FROM_BYTES);
                 })
+                .columnMapping((row, index) -> {
+                    String type = row.getMetaData().getColumnTypeName(index);
+                    if (byteTypes.stream().anyMatch(byteType -> byteType.match(type))) {
+                        return row.get(index, UUID_FROM_BYTES);
+                    }
+                    return row.get(index, UUID_FROM_STRING);
+                })
                 .build();
     }
 
@@ -95,6 +102,7 @@ public final class DefaultMapper {
                     var index = columnIndexOfType.orElseThrow(() -> createException(types, meta));
                     return mapper.apply(row, index);
                 })
+                .columnMapping(mapper::apply)
                 .build();
     }
 

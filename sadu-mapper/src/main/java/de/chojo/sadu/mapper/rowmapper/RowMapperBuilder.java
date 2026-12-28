@@ -6,6 +6,7 @@
 
 package de.chojo.sadu.mapper.rowmapper;
 
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.HashSet;
@@ -23,6 +24,7 @@ public class RowMapperBuilder<T> implements PartialRowMapper<T> {
     private final Class<T> clazz;
     private final Set<String> columns = new HashSet<>();
     private RowMapping<T> mapper;
+    private @Nullable ColumnMapping<T> columnMapping;
 
     RowMapperBuilder(Class<T> clazz) {
         this.clazz = clazz;
@@ -65,11 +67,22 @@ public class RowMapperBuilder<T> implements PartialRowMapper<T> {
     }
 
     /**
+     * Sets the mapping of a single column, used when a value of the class is read from one column of a row.
+     *
+     * @param columnMapping the column mapping
+     * @return this builder
+     */
+    public RowMapperBuilder<T> columnMapping(ColumnMapping<T> columnMapping) {
+        this.columnMapping = columnMapping;
+        return this;
+    }
+
+    /**
      * Build the row mapper.
      *
      * @return new RowMapper instance
      */
     public RowMapper<T> build() {
-        return new RowMapper<>(clazz, mapper, columns);
+        return new RowMapper<>(clazz, mapper, columns, columnMapping);
     }
 }

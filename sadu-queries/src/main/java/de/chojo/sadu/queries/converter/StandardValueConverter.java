@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.UUID;
@@ -67,7 +68,7 @@ public final class StandardValueConverter {
     public static final ValueConverter<ZonedDateTime, Timestamp> ZONED_DATE_TIME =
             create(StandardAdapter.ZONED_DATE_TIME, StandardReader.ZONED_DATE_TIME);
     /**
-     * Writes and reads {@link OffsetTime} as {@link Time}. Will be stored as {@link LocalTime}.
+     * Writes and reads {@link OffsetTime} as {@link Time}, stored as the time of day in UTC.
      */
     public static final ValueConverter<OffsetTime, Time> OFFSET_TIME =
             create(StandardAdapter.OFFSET_TIME, StandardReader.OFFSET_TIME);
@@ -107,6 +108,54 @@ public final class StandardValueConverter {
     }
 
     /**
+     * Writes and reads {@link Instant} as {@link Timestamp}. A timestamp without zone holds the wall clock time in the
+     * zone.
+     *
+     * @param zone the zone
+     * @return the converter
+     */
+    @Contract("_ -> new")
+    public static @NotNull ValueConverter<Instant, Timestamp> instant(ZoneId zone) {
+        return create(StandardAdapter.instant(zone), StandardReader.instant(zone));
+    }
+
+    /**
+     * Writes and reads {@link OffsetDateTime} as {@link Timestamp}, read back in the zone. A timestamp without zone
+     * holds the wall clock time in the zone.
+     *
+     * @param zone the zone
+     * @return the converter
+     */
+    @Contract("_ -> new")
+    public static @NotNull ValueConverter<OffsetDateTime, Timestamp> offsetDateTime(ZoneId zone) {
+        return create(StandardAdapter.offsetDateTime(zone), StandardReader.offsetDateTime(zone));
+    }
+
+    /**
+     * Writes and reads {@link ZonedDateTime} as {@link Timestamp}, read back in the zone. A timestamp without zone
+     * holds the wall clock time in the zone.
+     *
+     * @param zone the zone
+     * @return the converter
+     */
+    @Contract("_ -> new")
+    public static @NotNull ValueConverter<ZonedDateTime, Timestamp> zonedDateTime(ZoneId zone) {
+        return create(StandardAdapter.zonedDateTime(zone), StandardReader.zonedDateTime(zone));
+    }
+
+    /**
+     * Writes and reads {@link OffsetTime} as {@link Time}, stored as the time of day in the zone. The offset the zone
+     * had on 1970-01-01 is used, so a fixed {@link java.time.ZoneOffset} gives the expected time of day.
+     *
+     * @param zone the zone
+     * @return the converter
+     */
+    @Contract("_ -> new")
+    public static @NotNull ValueConverter<OffsetTime, Time> offsetTime(ZoneId zone) {
+        return create(StandardAdapter.offsetTime(zone), StandardReader.offsetTime(zone));
+    }
+
+    /**
      * Writes and reads {@link LocalDate} as {@link Date}.
      *
      * @param calendar The calendar used to construct the date
@@ -129,7 +178,7 @@ public final class StandardValueConverter {
     }
 
     /**
-     * Writes and reads {@link OffsetTime} as {@link Time}. Will be stored as {@link LocalTime}.
+     * Writes and reads {@link OffsetTime} as {@link Time}, stored as the time of day in the zone of the calendar.
      *
      * @param calendar The calendar used to construct the time
      * @return A new {@link ValueConverter} instance using the {@link Calendar}
