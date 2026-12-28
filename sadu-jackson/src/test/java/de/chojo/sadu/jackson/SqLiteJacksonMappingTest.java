@@ -14,6 +14,7 @@ import de.chojo.sadu.sqlite.jdbc.SqLiteJdbc;
 import de.chojo.sadu.sqlite.mapper.SqLiteMapper;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,6 +45,14 @@ class SqLiteJacksonMappingTest extends JacksonMappingContract {
     @Override
     String fraction() {
         return "123";
+    }
+
+    /**
+     * SQLite stores a timestamp as epoch milliseconds, which have no zone, so the instant comes back unchanged.
+     */
+    @Override
+    void assertStoredInTheZoneOfTheMapping(Instant readInUtc) {
+        assertEquals(created(), readInUtc);
     }
 
     @Test

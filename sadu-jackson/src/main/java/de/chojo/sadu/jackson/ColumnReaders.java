@@ -8,9 +8,13 @@ package de.chojo.sadu.jackson;
 
 import de.chojo.sadu.mapper.RowMapperRegistry;
 import de.chojo.sadu.mapper.reader.StandardReader;
+import de.chojo.sadu.mapper.reader.ValueReader;
 import de.chojo.sadu.mapper.wrapper.Row;
+import de.chojo.sadu.queries.converter.ConverterInstances;
+import de.chojo.sadu.queries.converter.SaduConverter;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.deser.SettableBeanProperty;
 import tools.jackson.databind.deser.bean.BeanDeserializerBase;
 
 import java.sql.Array;
@@ -37,7 +41,10 @@ import java.util.function.Function;
 /**
  * Chooses how a column is read for the type of the property it fills.
  * <ul>
- *     <li>Instants, offset and zoned values go through the time readers in the zone of the mapping.</li>
+ *     <li>A property with {@link SaduConverter} is read with the converter set on it.</li>
+ *     <li>Instants, offset and zoned values go through the time readers in the zone of the mapping. In a column that
+ *     is not a date or time type, epoch milliseconds, as SQLite stores a timestamp, are taken as the instant and come
+ *     back in the zone of the mapping.</li>
  *     <li>Local dates, times and date times of a column with zone are its instant in the zone of the mapping. Of a
  *     column without zone they are the stored value: text and epoch numbers, as SQLite stores them, are converted
  *     here; other values are read typed where the driver supports it, else converted from what it returns.</li>
@@ -72,10 +79,21 @@ final class ColumnReaders {
         this.mapper = mapper;
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    ColumnReader forProperty(SettableBeanProperty property, String columnType) {
+        SaduConverter converter = property.getAnnotation(SaduConverter.class);
+        if (converter != null) {
+            ValueReader reader = ConverterInstances.of(converter);
+            return (row, index) -> row.get(index, reader);
+        }
+        return forType(property.getType(), columnType);
+    }
+
     ColumnReader forType(JavaType propertyType, String columnType) {
         Class<?> type = BOXED.getOrDefault(propertyType.getRawClass(), propertyType.getRawClass());
         String column = columnType.toLowerCase(Locale.ROOT);
-        ColumnReader time = timeReader(type, ZONED_TYPES.contains(column));
+        ColumnReader time =
+                timeReader(type, ZONED_TYPES.contains(column), column.contains("time") || column.contains("date"));
         if (time != null) return time;
         if (JSON_TYPES.contains(column) && type != String.class)
             return (row, index) -> mapper.readTree(row.getString(index));
@@ -115,10 +133,16 @@ final class ColumnReaders {
         return mapper._deserializationContext().findRootValueDeserializer(type) instanceof BeanDeserializerBase;
     }
 
-    private ColumnReader timeReader(Class<?> type, boolean zoned) {
-        if (type == Instant.class) return (row, index) -> row.get(index, StandardReader.instant(zone));
-        if (type == OffsetDateTime.class) return (row, index) -> row.get(index, StandardReader.offsetDateTime(zone));
-        if (type == ZonedDateTime.class) return (row, index) -> row.get(index, StandardReader.zonedDateTime(zone));
+    private ColumnReader timeReader(Class<?> type, boolean zoned, boolean temporal) {
+        boolean epoch = !temporal;
+        if (type == Instant.class) return epochOr(epoch, instant -> instant, StandardReader.instant(zone));
+        if (type == OffsetDateTime.class) {
+            return epochOr(
+                    epoch, instant -> instant.atZone(zone).toOffsetDateTime(), StandardReader.offsetDateTime(zone));
+        }
+        if (type == ZonedDateTime.class) {
+            return epochOr(epoch, instant -> instant.atZone(zone), StandardReader.zonedDateTime(zone));
+        }
         if (type == OffsetTime.class) return this::offsetTime;
         if (type == LocalDateTime.class) {
             return zoned ? inZone(ZonedDateTime::toLocalDateTime) : stored(LocalDateTime.class, this::localDateTime);
@@ -130,6 +154,24 @@ final class ColumnReaders {
             return zoned ? inZone(ZonedDateTime::toLocalTime) : stored(LocalTime.class, this::localTime);
         }
         return null;
+    }
+
+    private static ColumnReader epochOr(boolean epoch, Function<Instant, Object> convert, ValueReader<?, ?> reader) {
+        if (!epoch) return (row, index) -> row.get(index, reader);
+        return (row, index) -> {
+            Object stored = row.getObject(index);
+            if (stored instanceof Number epochMillis)
+                return convert.apply(Instant.ofEpochMilli(epochMillis.longValue()));
+            if (stored instanceof String text && isDigits(text)) {
+                return convert.apply(Instant.ofEpochMilli(Long.parseLong(text)));
+            }
+            return row.get(index, reader);
+        };
+    }
+
+    private static boolean isDigits(String text) {
+        String digits = text.startsWith("-") ? text.substring(1) : text;
+        return !digits.isEmpty() && digits.chars().allMatch(Character::isDigit);
     }
 
     private ColumnReader inZone(Function<ZonedDateTime, Object> part) {

@@ -7,9 +7,9 @@ description = "SADU module to map rows onto records and beans with Jackson."
 
 dependencies {
     api(project(":sadu-mapper"))
+    api(project(":sadu-queries"))
     api(libs.jackson.databind)
 
-    testImplementation(project(":sadu-queries"))
     testImplementation(project(":sadu-datasource"))
     testImplementation(project(":sadu-postgresql"))
     testImplementation(project(":sadu-mariadb"))

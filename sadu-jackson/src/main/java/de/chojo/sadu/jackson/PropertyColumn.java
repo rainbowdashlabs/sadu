@@ -54,7 +54,7 @@ record PropertyColumn(String name, int index, String label, ColumnReader reader)
             String wanted = aliases.getOrDefault(normalize(property.getName()), property.getName());
             int index = columnIndex(meta, wanted);
             if (index < 0) continue;
-            ColumnReader reader = readers.forType(property.getType(), meta.getColumnTypeName(index));
+            ColumnReader reader = readers.forProperty(property, meta.getColumnTypeName(index));
             matched.add(new PropertyColumn(property.getName(), index, meta.getColumnLabel(index), reader));
             used.add(index);
         }
@@ -76,7 +76,7 @@ record PropertyColumn(String name, int index, String label, ColumnReader reader)
         return -1;
     }
 
-    private static String normalize(String name) {
+    static String normalize(String name) {
         return name.replace("_", "").toLowerCase(Locale.ROOT);
     }
 }
