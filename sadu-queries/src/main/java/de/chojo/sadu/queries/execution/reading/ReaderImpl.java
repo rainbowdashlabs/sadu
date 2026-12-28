@@ -92,8 +92,10 @@ public abstract class ReaderImpl<V> implements QueryProvider, Reader<V> {
                 ((CallImpl) call()).apply(sql(), stmt);
                 var resultSet = stmt.executeQuery();
                 var row = new Row(resultSet, mapperConfig());
+                RowMapping<V> mapping = null;
                 while (resultSet.next()) {
-                    V mapped = mapper(resultSet).map(row);
+                    if (mapping == null) mapping = mapper(resultSet);
+                    V mapped = mapping.map(row);
                     Check.assertQueryResult(mapped);
                     result.add(mapped);
                 }
