@@ -40,7 +40,7 @@ Maven:
 </dependency>
 ```
 
-`de.chojo.sadu:sadu` brings every module except `sadu-testing`. Snapshots are on EldoNexus:
+`de.chojo.sadu:sadu` brings every module except `sadu-testing` and `sadu-jackson`. Snapshots are on EldoNexus:
 `https://eldonexus.de/repository/maven-snapshots/`.
 
 ## Contributing and releases

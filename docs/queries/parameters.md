@@ -74,8 +74,8 @@ SADU finds `?` and `:name` everywhere in the SQL, also inside string literals an
 | `Enum` | `setString` with the name of the constant |
 | `java.sql.Date`, `Time`, `Timestamp` | the matching setter |
 | `LocalDate`, `LocalTime`, `LocalDateTime` | converted to `Date`, `Time`, `Timestamp` |
-| `ZonedDateTime`, `OffsetDateTime` | converted to a `Timestamp` of the same instant |
-| `OffsetTime` | converted to a `Time` with the local time part |
+| `ZonedDateTime`, `OffsetDateTime` | converted to a `Timestamp` of the same instant, in UTC for a column without zone |
+| `OffsetTime` | converted to a `Time` with the time of day in UTC |
 | `Ref`, `Blob`, `Clob`, `URL`, `RowId` | the matching setter |
 
 `null` is fine for every type. SADU then calls `setNull` with a matching SQL type.
@@ -109,10 +109,11 @@ Call.of().bind("id", uuid, UUIDAdapter.AS_BYTES);
 |---|---|
 | `INSTANT_AS_TIMESTAMP` | an `Instant` as `Timestamp` |
 | `INSTANT_AS_MILLIS`, `INSTANT_AS_SECONDS` | an `Instant` as epoch milliseconds or seconds (`long`) |
-| `localDate(Calendar)`, `localTime(Calendar)`, `localDateTime(Calendar)`, `offsetTime(Calendar)`, `offsetDateTime(Calendar)`, `zonedDateTime(Calendar)` | the time types with a calendar, for example to store in UTC |
+| `instant(ZoneId)`, `offsetDateTime(ZoneId)`, `zonedDateTime(ZoneId)`, `offsetTime(ZoneId)` | the time types with the wall clock time of another zone, for a column without zone; for `offsetTime` use a fixed `ZoneOffset` |
+| `localDate(Calendar)`, `localTime(Calendar)`, `localDateTime(Calendar)`, `offsetTime(Calendar)`, `offsetDateTime(Calendar)`, `zonedDateTime(Calendar)` | the time types with a calendar |
 
 The [value converters](./results.md#value-converters) work as adapters too. They write and read the same format, so
-both sides stay in sync.
+both sides stay in sync. How time values are written is described in [Time zones](./results.md#time-zones).
 
 ### Your own adapter
 
@@ -131,6 +132,37 @@ If an existing setter fits, pass a mapping function instead:
 ```java
 Adapter<Color> colorAdapter = Adapter.create(PreparedStatement::setInt, Types.INTEGER, Color::getRGB);
 ```
+
+## Parameters from an object
+
+A `ParameterSource` supplies the values of named parameters, so you do not bind them one by one:
+
+```java
+Query.query("INSERT INTO users(id, user_name) VALUES (:id, :user_name)")
+        .single(Call.of().bind(source))
+        .insert();
+```
+
+SADU asks the source only for the names in the query that no explicit `bind` of the same call covers, without the
+colon. An explicit `bind` wins, wherever it is in the call. Names the query does not use are never asked for, and a
+name that neither a `bind` nor a source supplies fails the query as described in [Checks](#checks). With several
+sources, the first one that supplies a name wins.
+
+A source returns a `ParameterValue`, or an empty `Optional` for a name it does not know:
+
+```java
+ParameterSource source = name -> switch (name) {
+    case "id" -> Optional.of(ParameterValue.of(1, StandardAdapter.INTEGER));
+    case "user_name" -> Optional.of(ParameterValue.of("lilly", StandardAdapter.STRING));
+    default -> Optional.empty();
+};
+```
+
+`ParameterValue.of(value, adapter)` writes with an adapter and sets `null` as the SQL type of the adapter.
+`ParameterValue.ofObject(value)` leaves the value to the driver's `setObject`.
+
+`sadu-jackson` supplies the properties of any object this way, see
+[Mapping with Jackson](../mapping/jackson.md#parameters-from-an-object).
 
 ## Formatting the query
 
